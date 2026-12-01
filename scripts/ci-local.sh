@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Runs the same checks as .github/workflows/ci.yml on this machine, for when
-# GitHub Actions is unavailable. Paste the summary into the PR as check evidence.
+# Runs every GitHub Actions job on this machine, for when Actions is unavailable:
+# ci.yml's python and typescript jobs, and hf-space.yml's static build (not its upload).
+# Paste the summary into the PR as check evidence.
 # Usage:
 #   pnpm ci:local                # check the current checkout
 #   pnpm ci:local --pr 92        # check PR #92; check out its head first
 #                                # (gh pr checkout 92) or the script refuses
-#   pnpm ci:local --skip-python  # typescript job only (no Docker needed)
+#   pnpm ci:local --skip-python  # typescript and hf-space jobs only (no Docker needed)
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -94,7 +95,7 @@ ts_types_fresh() { pnpm --filter @hope/schemas run gen && git diff --exit-code p
 
 # python job
 if [ "$skip_python" = 1 ]; then
-  for s in python:services python:sync python:ruff-format python:ruff-check python:mypy python:migrate python:pytest python:schemas-fresh; do
+  for s in python:services python:install python:sync python:ruff-format python:ruff-check python:mypy python:migrate python:pytest python:schemas-fresh; do
     skip "$s" '--skip-python'
   done
 else
@@ -102,7 +103,7 @@ else
   printf '%-22s ' python:services
   if postgres >"$logs/python-services.log" 2>&1 && redpanda >>"$logs/python-services.log" 2>&1; then
     echo pass; results+=("pass  python:services")
-    if step python:sync uv sync --all-packages --frozen; then
+    if step python:install uv python install 3.12 && step python:sync uv sync --all-packages --frozen; then
       step python:ruff-format uv run ruff format --check .
       step python:ruff-check uv run ruff check .
       step python:mypy uv run mypy packages/core/src services
@@ -113,7 +114,7 @@ else
       fi
       step python:schemas-fresh schemas_fresh
     else
-      for s in python:ruff-format python:ruff-check python:mypy python:migrate python:pytest python:schemas-fresh; do skip "$s" 'sync failed'; done
+      for s in python:ruff-format python:ruff-check python:mypy python:migrate python:pytest python:schemas-fresh; do skip "$s" 'install or sync failed'; done
     fi
   else
     echo "FAIL (log: $logs/python-services.log)"; results+=("FAIL  python:services"); failed=1
@@ -130,6 +131,9 @@ if step ts:install pnpm install --frozen-lockfile; then
 else
   for s in ts:typecheck ts:lint ts:test ts:types-fresh; do skip "$s" 'install failed'; done
 fi
+
+# hf-space job: the static export deploy.sh would upload (the upload itself needs HF_TOKEN and stays in Actions)
+step hf:build bash infra/hf-space/build.sh
 
 echo; echo "ci-local @ $(git rev-parse --short HEAD)${pr:+ (PR #$pr)}"
 printf '%s\n' "${results[@]}"
