@@ -5,6 +5,12 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 pnpm install --frozen-lockfile
 rm -rf apps/web/out
+# The export shares apps/web/.next with the normal build: keep a local online build and put it back after.
+if [ -d apps/web/.next ]; then
+  saved=$(mktemp -d "${TMPDIR:-/tmp}/hope-next.XXXXXX")
+  mv apps/web/.next "$saved/"
+  trap 'rm -rf apps/web/.next; mv "$saved/.next" apps/web/.next; rmdir "$saved"' EXIT
+fi
 HOPE_STATIC_EXPORT=1 NEXT_PUBLIC_HOPE_STATIC=1 NEXT_PUBLIC_HOPE_API_URL= pnpm --filter @hope/web build
 # HF serves /x as x.html only when there is no x/ folder, so drop the folders that hold nothing but Next's
 # segment-prefetch files (__next.*.txt). Those prefetches then 404 and links load the page itself.
