@@ -12,6 +12,9 @@ const config: NextConfig = {
   ...(staticExport
     ? { output: "export", images: { unoptimized: true } }
     : {
+        // Inlined at build so the draft route's sign-in check reaches the same API as the rewrite, even when
+        // HOPE_API_ORIGIN is only set for `next build`.
+        ...(apiOrigin ? { env: { HOPE_API_ORIGIN: apiOrigin } } : {}),
         async rewrites() {
           return apiOrigin ? [{ source: "/v1/:path*", destination: `${apiOrigin}/v1/:path*` }] : [];
         },
