@@ -41,7 +41,7 @@ browser ── https://<web>/v1/* ──▶ Vercel (Next.js rewrite) ──▶ R
 |---|---|
 | `NEXT_PUBLIC_HOPE_API_URL` | `/` (same origin, via the rewrite) |
 | `HOPE_API_ORIGIN` | the Railway API URL, e.g. `https://hope-api.up.railway.app` (read at build time) |
-| `OPENAI_API_KEY` | server-only, for `/api/hope/draft` |
+| `OPENAI_API_KEY` | server-only, for `/api/hope/draft` (AI mode runs only for a session that passes `HOPE_API_ORIGIN`'s `/v1/me`) |
 
 ## Check locally
 
