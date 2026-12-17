@@ -1,0 +1,10 @@
+# Keeps the SHA-pinned GitHub Actions current (security updates for npm and uv come from the repo's Dependabot alerts).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
