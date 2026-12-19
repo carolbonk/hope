@@ -20,6 +20,21 @@ const Output = z.object({
   reviewerNotes: z.array(z.string()),
 });
 
+// AI drafting spends the server's OpenAI key, so only a signed-in Hope user may run it: the session cookie must pass
+// the API's /v1/me. With no API configured, only a dev server (local offline demo) drafts without signing in.
+async function signedIn(request: Request): Promise<boolean> {
+  const publicApi = process.env.NEXT_PUBLIC_HOPE_API_URL;
+  const api = (process.env.HOPE_API_ORIGIN || (/^https?:\/\//.test(publicApi ?? "") ? publicApi : ""))?.replace(/\/+$/, "");
+  if (!api) return process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
+  const cookie = request.headers.get("cookie");
+  if (!cookie) return false;
+  try {
+    return (await fetch(`${api}/v1/me`, { headers: { cookie }, cache: "no-store" })).ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success || JSON.stringify(parsed.data).length > 40_000) return Response.json({ error: "invalid_request" }, { status: 400 });
@@ -27,6 +42,7 @@ export async function POST(request: Request) {
 
   // The template is only produced on explicit request, never as a silent fallback.
   if (req.mode === "template") return Response.json(hopeTemplate(req) satisfies HopeDraftResult);
+  if (!(await signedIn(request))) return Response.json({ error: "sign_in_required" }, { status: 401 });
   if (!process.env.OPENAI_API_KEY) return Response.json({ error: "missing_openai_key" }, { status: 503 });
 
   const agent = new Agent({

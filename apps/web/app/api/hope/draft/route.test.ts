@@ -143,3 +143,64 @@ it("an agent error or empty output is 502 agent_failed", async () => {
   agents.run.mockResolvedValueOnce({ finalOutput: undefined });
   expect((await post(priced)).status).toBe(502);
 });
+
+describe("sign-in gate for AI drafting", () => {
+  const me = vi.fn();
+  const postAs = (cookie?: string) =>
+    POST(
+      new Request("http://test/api/hope/draft", {
+        method: "POST",
+        headers: cookie ? { cookie } : {},
+        body: JSON.stringify(priced),
+      }),
+    );
+
+  beforeEach(() => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubEnv("HOPE_API_ORIGIN", "https://api.example/");
+    vi.stubGlobal("fetch", me);
+    agents.run.mockResolvedValue({ finalOutput: { sections: SIX, reviewerNotes: [] } });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    me.mockReset();
+  });
+
+  it("refuses a request with no session cookie without asking the API or the agent", async () => {
+    const res = await postAs();
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "sign_in_required" });
+    expect(me).not.toHaveBeenCalled();
+    expect(agents.run).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cookie the API rejects, or an unreachable API", async () => {
+    me.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect((await postAs("hope_session=forged")).status).toBe(401);
+    me.mockRejectedValueOnce(new Error("down"));
+    expect((await postAs("hope_session=x")).status).toBe(401);
+    expect(agents.run).not.toHaveBeenCalled();
+  });
+
+  it("drafts for a session the API accepts, forwarding only the cookie to /v1/me", async () => {
+    me.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    const res = await postAs("hope_session=good");
+    expect(res.status).toBe(200);
+    expect(me).toHaveBeenCalledWith("https://api.example/v1/me", { headers: { cookie: "hope_session=good" }, cache: "no-store" });
+    expect(agents.run).toHaveBeenCalledOnce();
+  });
+
+  it("template mode stays open: it costs nothing", async () => {
+    const res = await POST(new Request("http://test/api/hope/draft", { method: "POST", body: JSON.stringify({ ...priced, mode: "template" }) }));
+    expect(res.status).toBe(200);
+    expect(me).not.toHaveBeenCalled();
+  });
+
+  it("a production build with no API configured never drafts with AI", async () => {
+    vi.stubEnv("HOPE_API_ORIGIN", "");
+    vi.stubEnv("NEXT_PUBLIC_HOPE_API_URL", "/");
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await postAs("hope_session=good")).status).toBe(401);
+    expect(agents.run).not.toHaveBeenCalled();
+  });
+});

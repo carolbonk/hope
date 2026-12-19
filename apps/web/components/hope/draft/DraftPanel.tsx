@@ -34,7 +34,7 @@ export function DraftPanel({ opp, app, up }: { opp: Opportunity; app: Applicatio
       else {
         const res = await fetch("/api/hope/draft", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setError(data.error === "missing_openai_key" ? a.missingKey : a.agentFailed);
+        if (!res.ok) return setError(data.error === "missing_openai_key" ? a.missingKey : data.error === "sign_in_required" ? a.signInRequired : a.agentFailed);
         r = data as HopeDraftResult;
       }
       const at = new Date().toISOString();
